@@ -31,6 +31,9 @@ program
     'Configure only these coding agents (comma-separated or repeatable)',
     collectCodingAgents,
   )
+  .option('--http', 'Use Cursor HTTP/SSE MCP transport instead of stdio (Cursor only)')
+  .option('--http-url <url>', 'HTTP MCP endpoint URL (default: http://127.0.0.1:3000/mcp)')
+  .option('--http-auth-token-env-var <name>', 'Env var holding the HTTP MCP Bearer token')
   .action(createLazyAction(() => import('./setup.js'), 'setupCommand'));
 
 program

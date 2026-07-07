@@ -210,6 +210,25 @@ function runGitNexusCli(cliPath, args, cwd, timeout) {
       windowsHide: true,
     });
   }
+  try {
+    const which = spawnSync(isWin ? 'where' : 'which', ['gitnexus'], {
+      encoding: 'utf-8',
+      timeout: 3000,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    if (which.status === 0) {
+      return spawnSync(isWin ? 'gitnexus.cmd' : 'gitnexus', args, {
+        encoding: 'utf-8',
+        timeout,
+        cwd,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+    }
+  } catch {
+    /* not on PATH */
+  }
   return spawnSync(isWin ? 'npx.cmd' : 'npx', ['-y', 'gitnexus', ...args], {
     encoding: 'utf-8',
     timeout: timeout + 5000,

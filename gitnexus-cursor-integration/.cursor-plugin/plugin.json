@@ -1,0 +1,20 @@
+{
+  "name": "gitnexus",
+  "displayName": "GitNexus",
+  "version": "1.6.9",
+  "description": "Code intelligence plugin for Cursor: query the knowledge graph, run impact analysis, navigate execution flows, and get graph-augmented context while you edit.",
+  "author": {
+    "name": "GitNexus"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/abhigyanpatwari/GitNexus",
+  "repository": "https://github.com/abhigyanpatwari/GitNexus.git",
+  "keywords": [
+    "code-intelligence",
+    "knowledge-graph",
+    "impact-analysis",
+    "call-graph",
+    "refactoring",
+    "code-search"
+  ]
+}

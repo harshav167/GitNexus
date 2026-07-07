@@ -1,91 +1,85 @@
 # GitNexus — Cursor integration
 
-Static config that adds GitNexus knowledge-graph augmentation and skill files to Cursor.
+Cursor plugin that brings GitNexus code intelligence into the agent loop.
 
-> **Hooks require Cursor 2.4+.** Earlier versions don't expose `postToolUse` and the hook will silently no-op.
+> **Requires Cursor 2.4+ and a GitNexus index.**
 
 ## What you get
 
-| Layer                     | What it does                                                                                                                              | How it's installed                                                              |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| **MCP**                   | `gitnexus` MCP server with 17 tools (`query`, `context`, `impact`, `detect_changes`, `rename`, …)                                         | `npx gitnexus setup` writes `~/.cursor/mcp.json` automatically.                 |
-| **Skills**                | All bundled markdown skills (`/gitnexus-exploring`, `/gitnexus-debugging`, `/gitnexus-impact-analysis`, `/gitnexus-refactoring`, `/gitnexus-guide`, `/gitnexus-cli`, `/gitnexus-pr-review`, `/gitnexus-pdg-query`, `/gitnexus-taint-analysis`) | `npx gitnexus setup` copies them to `~/.cursor/skills/gitnexus/`.               |
-| **Hooks** _(this README)_ | `postToolUse` hook that enriches `Shell` / `Read` / `Grep` tool calls with graph context — same augmentation Claude Code gets             | **Manual** — copy the files described below into your project's `.cursor/`. |
+| Layer | What it does | How it's installed |
+|-------|--------------|-------------------|
+| **MCP** | `gitnexus` MCP server with 17+ tools (`query`, `context`, `impact`, `detect_changes`, `rename`, …) | Plugin `mcp.json` — runs `npx -y gitnexus mcp` |
+| **Rules** | Always-on guidance to run impact analysis before editing symbols | `rules/gitnexus-always.mdc` |
+| **Skills** | Markdown skills for exploring, debugging, impact analysis, refactoring, PR review | `skills/*/SKILL.md` |
+| **Commands** | Slash-style commands for impact and analyze | `commands/` |
+| **Agents** | `gitnexus-impact-reviewer` subagent for focused blast-radius review | `agents/` |
+| **Hooks** | `postToolUse` hook that enriches `Shell` / `Read` / `Grep` with graph context | `hooks/hooks.json` |
 
-## Hook install
+## Install
 
-Cursor 2.4+ reads `.cursor/hooks.json` from the project root and runs hook commands with the project root as the working directory ([docs](https://cursor.com/docs/agent/hooks)).
-
-From this repo's `gitnexus-cursor-integration/hooks/`, copy the files below into your **project root**:
-
-```text
-<your-project>/
-├── .cursor/
-│   └── hooks.json              ← from gitnexus-cursor-integration/hooks/hooks.json
-└── hooks/
-    ├── gitnexus-hook.cjs       ← from gitnexus-cursor-integration/hooks/gitnexus-hook.cjs
-    └── hook-lock.cjs           ← from gitnexus-cursor-integration/hooks/hook-lock.cjs
-```
-
-Equivalent shell commands (run from your project root, with `$GITNEXUS_REPO` pointing at a clone of this repo):
+### Option 1: Install from local repo (recommended while developing)
 
 ```bash
-mkdir -p .cursor hooks
-cp "$GITNEXUS_REPO/gitnexus-cursor-integration/hooks/hooks.json"        .cursor/hooks.json
-cp "$GITNEXUS_REPO/gitnexus-cursor-integration/hooks/gitnexus-hook.cjs" hooks/gitnexus-hook.cjs
-cp "$GITNEXUS_REPO/gitnexus-cursor-integration/hooks/hook-lock.cjs"     hooks/hook-lock.cjs
+# From the GitNexus repo root
+ln -s "$(pwd)/gitnexus-cursor-integration" ~/.cursor/plugins/local/gitnexus
 ```
 
-If you already have a `.cursor/hooks.json`, merge the `hooks.postToolUse` array rather than overwriting.
+Restart Cursor. The plugin loads from `~/.cursor/plugins/local/gitnexus`.
 
-### Verify
+### Option 2: Let `npx gitnexus setup` install it
 
-1. Index the project: `npx gitnexus analyze` (on npm 11.x, `npx` can crash during install — use `pnpm --allow-build=@ladybugdb/core --allow-build=gitnexus --allow-build=tree-sitter dlx gitnexus@latest analyze` instead; see [#1939](https://github.com/abhigyanpatwari/GitNexus/issues/1939))
-2. Reload the Cursor window so it picks up the new hook config.
-3. Ask the agent something that triggers `Read` / `Grep` / `Shell rg`. You should see a `[GitNexus]` block appended to the tool result.
-4. Diagnose silent no-ops by setting `GITNEXUS_DEBUG=1` in your shell environment — the hook will write Cursor's raw event payload to stderr so you can verify field names.
+Run `npx gitnexus setup` and select **Cursor**. It will:
 
-### What's installed manually vs. automated
+- Write the MCP entry to `~/.cursor/mcp.json`
+- Copy skills to `~/.cursor/skills/gitnexus/`
+- Print instructions for linking this plugin directory.
 
-| Step                                                                 | Automated by `gitnexus setup`? |
-| -------------------------------------------------------------------- | ------------------------------ |
-| `~/.cursor/mcp.json`                                                 | ✅                             |
-| `~/.cursor/skills/gitnexus/*`                                        | ✅                             |
-| `<project>/.cursor/hooks.json` + `<project>/hooks/gitnexus-hook.cjs` + `<project>/hooks/hook-lock.cjs` | ❌ — copy manually (see above) |
+### Option 3: Marketplace (future)
 
-Hook install is per-project (Cursor scopes hooks to a project root); skills and MCP config are global.
+When published, install from Cursor's plugin marketplace.
 
-## Hook contract
+## MCP modes
 
-The hook receives a JSON event on stdin matching Cursor 2.4's `postToolUse` shape:
+The plugin ships a **stdio** MCP entry by default: it runs `npx -y gitnexus mcp`. This works without a pre-running server, but the first call may be slow while `npx` resolves the package.
+
+To use a **faster/pinned binary**, run `npx gitnexus setup cursor` once — it writes a global `~/.cursor/mcp.json` entry pointing at your installed `gitnexus` binary. You can then disable the plugin's built-in MCP by deleting or renaming `mcp.json` in this directory.
+
+To use **HTTP/SSE**, start the server separately:
+
+```bash
+gitnexus mcp --http --port 3000 --auth-token "$(openssl rand -hex 16)"
+```
+
+Then replace the plugin's `mcp.json` with:
 
 ```json
 {
-  "tool_name": "Grep" | "Read" | "Shell",
-  "tool_input": { /* tool-specific */ },
-  "tool_output": { /* optional */ },
-  "cwd": "/absolute/path/to/project"
+  "mcpServers": {
+    "gitnexus": {
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:GITNEXUS_MCP_TOKEN}"
+      }
+    }
+  }
 }
 ```
 
-It writes augmentation context to stdout as:
+## Project hooks
 
-```json
-{ "additional_context": "[GitNexus] …" }
-```
+The plugin's `hooks/hooks.json` is loaded globally by Cursor. It fires in any workspace. The hook script receives the project `cwd` in the event payload and runs `gitnexus augment` against the project index.
 
-Empty stdout means "no augmentation, continue normally" — the hook never blocks the tool.
+## Verify
 
-### Pattern extraction per tool
-
-| Tool    | Pattern source                                                                                                         | Notes                                                                                                |
-| ------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `Grep`  | `tool_input.query` (also `pattern`, `regex`, `q`, `search`, `searchQuery`)                                             | Last-resort fallback: longest string value in `tool_input` (≥ 3 chars).                              |
-| `Read`  | basename of `tool_input.target_file` (also `file_path`, `filePath`, `path`, `file`), stripped to identifier characters | `auth/handler.ts` → `handler`.                                                                       |
-| `Shell` | First positional argument after `rg` / `grep` in `tool_input.command`                                                  | Best-effort tokenizer; quoted multi-word patterns (`rg "User Service"`) extract the first word only. |
+1. Index a project: `cd <repo> && npx gitnexus analyze`
+2. Restart Cursor so it picks up the plugin.
+3. Open the Cursor **Customize** panel → **Plugins** → confirm **GitNexus** is listed.
+4. Ask the agent: "What breaks if I change `runFullAnalysis`?" It should call `gitnexus_impact`.
+5. Trigger a `Read` or `Shell rg` — the hook appends a `[GitNexus]` block to the tool result.
 
 ## Troubleshooting
 
-- **Nothing happens** — Confirm Cursor is on 2.4+ and the project root has `.cursor/hooks.json` plus both hook files at `hooks/gitnexus-hook.cjs` and `hooks/hook-lock.cjs`. Then `npx gitnexus list` to confirm the project is indexed.
-- **`gitnexus` not found** — The hook prefers a locally-resolvable `gitnexus/dist/cli/index.js` and falls back to `npx -y gitnexus`. Install globally with `npm i -g gitnexus` to skip the npx cold-start latency.
-- **Wrong pattern extracted** — Set `GITNEXUS_DEBUG=1` and run a tool call. The raw stdin payload is logged to stderr; use it to confirm Cursor's actual `tool_input` field names against the table above. If they differ, file an issue with the captured payload.
+- **Plugin not loading** — Confirm the symlink points to `~/.cursor/plugins/local/gitnexus` and restart Cursor. Check Cursor's **Plugins** output channel for parse errors.
+- **MCP not connecting** — Open **Output → MCP Logs**. If `npx` is slow, run `gitnexus setup cursor` to use a pinned binary instead.
+- **Hooks not firing** — The plugin hooks are global. Verify `hooks/hooks.json` exists and the `command` resolves relative to the plugin directory.
+- **No augmentation** — Set `GITNEXUS_DEBUG=1` and run a `Read` / `Grep` / `Shell rg` call; the hook logs its stdin payload to stderr.

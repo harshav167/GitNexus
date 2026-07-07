@@ -188,6 +188,30 @@ function getMcpEntry() {
 }
 
 /**
+ * Build an HTTP MCP entry for editors that support it (Cursor, Codex).
+ *
+ * Connects to an already-running `gitnexus mcp --http` server. The caller must
+ * start the server separately; `npx gitnexus setup cursor --http` prints the
+ * required command.
+ *
+ * @param url - Full MCP HTTP endpoint, e.g. http://127.0.0.1:3000/mcp
+ * @param authTokenEnvVar - Optional env var name holding the Bearer token. When
+ *   set, the entry references the variable with `${...}` so Cursor expands it.
+ */
+function getHttpMcpEntry(url: string, authTokenEnvVar?: string) {
+  const entry: Record<string, unknown> = {
+    type: 'http',
+    url,
+  };
+  if (authTokenEnvVar) {
+    entry.headers = {
+      Authorization: `Bearer \${${authTokenEnvVar}}`,
+    };
+  }
+  return entry;
+}
+
+/**
  * OpenCode uses a different MCP format: { type: "local", command: [...] }
  * where command is a flat array (command + args combined).
  */
@@ -295,7 +319,57 @@ async function anyChainConfigFile(target: {
 
 // ─── Editor-specific setup ─────────────────────────────────────────
 
-async function setupCursor(result: SetupResult): Promise<void> {
+interface CursorSetupOptions {
+  http?: boolean;
+  httpUrl?: string;
+  httpAuthTokenEnvVar?: string;
+}
+
+async function installCursorPlugin(result: SetupResult): Promise<void> {
+  const cursorDir = path.join(os.homedir(), '.cursor');
+  if (!(await dirExists(cursorDir))) return;
+
+  const localPluginsDir = path.join(cursorDir, 'plugins', 'local');
+  const targetLink = path.join(localPluginsDir, 'gitnexus');
+
+  // Resolve the plugin directory relative to this source file:
+  // gitnexus/src/cli/setup.ts -> ../../gitnexus-cursor-integration
+  const pluginSource = path.resolve(__dirname, '..', '..', '..', 'gitnexus-cursor-integration');
+  try {
+    const stat = await fs.stat(pluginSource);
+    if (!stat.isDirectory()) return;
+  } catch {
+    return;
+  }
+
+  try {
+    await fs.mkdir(localPluginsDir, { recursive: true });
+
+    // Remove any existing stale link/file so we can recreate cleanly.
+    try {
+      const lstat = await fs.lstat(targetLink);
+      if (lstat.isSymbolicLink()) {
+        await fs.unlink(targetLink);
+      } else {
+        // Existing directory/file — don't overwrite; report as already present.
+        result.configured.push('Cursor plugin (already installed at ~/.cursor/plugins/local/gitnexus)');
+        return;
+      }
+    } catch {
+      /* no existing link */
+    }
+
+    await fs.symlink(pluginSource, targetLink, process.platform === 'win32' ? 'junction' : 'dir');
+    result.configured.push('Cursor plugin (symlinked ~/.cursor/plugins/local/gitnexus)');
+  } catch (err: any) {
+    result.errors.push(`Cursor plugin: ${err.message}`);
+  }
+}
+
+async function setupCursor(
+  result: SetupResult,
+  options: CursorSetupOptions = {},
+): Promise<void> {
   const cursorDir = path.join(os.homedir(), '.cursor');
   if (!(await dirExists(cursorDir))) {
     result.skipped.push('Cursor (not installed)');
@@ -304,15 +378,24 @@ async function setupCursor(result: SetupResult): Promise<void> {
 
   const { file: mcpPath, keyPath } = mcpTarget('cursor');
   try {
-    const ok = await mergeJsoncFile(mcpPath, keyPath, getMcpEntry());
+    const mcpEntry = options.http
+      ? getHttpMcpEntry(
+          options.httpUrl ?? 'http://127.0.0.1:3000/mcp',
+          options.httpAuthTokenEnvVar,
+        )
+      : getMcpEntry();
+    const ok = await mergeJsoncFile(mcpPath, keyPath, mcpEntry);
     if (ok) {
-      result.configured.push('Cursor');
+      result.configured.push(options.http ? 'Cursor (HTTP MCP)' : 'Cursor');
     } else {
       result.errors.push('Cursor: mcp.json is corrupt — skipping to preserve existing content');
     }
   } catch (err: any) {
     result.errors.push(`Cursor: ${err.message}`);
   }
+
+  // Always symlink the in-repo plugin so skills/rules/commands/hooks load.
+  await installCursorPlugin(result);
 }
 
 async function setupClaudeCode(result: SetupResult): Promise<void> {
@@ -1259,6 +1342,12 @@ export const setupCommand = async (options?: { codingAgent?: string[] | string }
     console.log('    1. cd into any git repo');
     console.log('    2. Run: gitnexus analyze');
     console.log('    3. Open the repo in your editor — MCP is ready!');
+    if (options?.cursorHttp) {
+      console.log('');
+      console.log('  HTTP MCP server:');
+      console.log(`    Start with: GITNEXUS_MCP_TOKEN="$(openssl rand -hex 16)" gitnexus mcp --http --host 127.0.0.1 --port 3000 --auth-token "$GITNEXUS_MCP_TOKEN"`);
+      console.log(`    Cursor connects to: ${options.cursorHttpUrl ?? 'http://127.0.0.1:3000/mcp'}`);
+    }
   }
   console.log('');
 };

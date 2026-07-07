@@ -169,6 +169,12 @@ export const en = {
   'help.command.group.contracts.description': 'Inspect Contract Registry',
   'help.option.setup.codingAgent':
     'Configure only these coding agents (comma-separated or repeatable)',
+  'help.option.setup.cursorHttp':
+    'Use HTTP MCP for Cursor instead of stdio (requires a running gitnexus mcp --http server)',
+  'help.option.setup.cursorHttpUrl':
+    'URL of the Cursor HTTP MCP server (default: http://127.0.0.1:3000/mcp)',
+  'help.option.setup.cursorHttpAuthTokenEnvVar':
+    'Environment variable name holding the Bearer token for the Cursor HTTP MCP server',
   'help.option.analyze.force': 'Force full re-index even if up to date',
   'help.option.analyze.repairFts': 'Repair/rebuild search FTS indexes without full re-analysis',
   'help.option.analyze.embeddings':

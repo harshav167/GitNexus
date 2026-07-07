@@ -161,6 +161,9 @@ export const zhCN = {
   'help.command.group.query.description': '跨仓库组所有仓库搜索执行流程',
   'help.command.group.contracts.description': '查看 Contract Registry',
   'help.option.setup.codingAgent': '仅配置这些编码代理（逗号分隔或重复传入）',
+  'help.option.setup.cursorHttp': '为 Cursor 使用 HTTP MCP 而非 stdio（需要正在运行的 gitnexus mcp --http 服务器）',
+  'help.option.setup.cursorHttpUrl': 'Cursor HTTP MCP 服务器 URL（默认：http://127.0.0.1:3000/mcp）',
+  'help.option.setup.cursorHttpAuthTokenEnvVar': '存放 Cursor HTTP MCP 服务器 Bearer 令牌的环境变量名',
   'help.option.analyze.force': '即使已是最新也强制完整重建索引',
   'help.option.analyze.repairFts': '修复/重建搜索 FTS 索引，不执行完整重新分析',
   'help.option.analyze.embeddings':

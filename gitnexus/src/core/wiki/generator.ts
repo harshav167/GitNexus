@@ -406,6 +406,9 @@ export class WikiGenerator {
         return 1;
       } catch (err: any) {
         this.failedModules.push(node.name);
+        if (process.env.GITNEXUS_VERBOSE) {
+          console.error(`[gitnexus wiki] Failed to generate page for "${node.name}": ${err.message}`);
+        }
         reportProgress(`Failed: ${node.name}`);
         return 0;
       }
@@ -424,6 +427,9 @@ export class WikiGenerator {
         reportProgress(node.name);
       } catch (err: any) {
         this.failedModules.push(node.name);
+        if (process.env.GITNEXUS_VERBOSE) {
+          console.error(`[gitnexus wiki] Failed to generate page for "${node.name}": ${err.message}`);
+        }
         reportProgress(`Failed: ${node.name}`);
       }
     }

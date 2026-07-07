@@ -530,6 +530,20 @@ export const uninstallCommand = async (options?: { force?: boolean }) => {
     }
   }
 
+  // ─── Cursor plugin symlink ─────────────────────────────────────────
+  // setup.ts symlinks gitnexus-cursor-integration into ~/.cursor/plugins/local.
+  // Only remove the symlink, never the source directory inside the repo.
+  const cursorPluginLink = path.join(os.homedir(), '.cursor', 'plugins', 'local', 'gitnexus');
+  try {
+    const lstat = await fs.lstat(cursorPluginLink);
+    if (lstat.isSymbolicLink()) {
+      if (!dryRun) await fs.unlink(cursorPluginLink);
+      result.removed.push(`Cursor plugin symlink — ${cursorPluginLink}`);
+    }
+  } catch {
+    // ENOENT or not a symlink → nothing to remove.
+  }
+
   // ─── Report ──────────────────────────────────────────────────────
   const verb = dryRun ? 'Would remove' : 'Removed';
   if (result.removed.length > 0) {
